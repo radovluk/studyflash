@@ -1,0 +1,91 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model TeamMember {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  role      String   @default("agent") // agent | admin
+  createdAt DateTime @default(now())
+
+  assignedTickets Ticket[]
+}
+
+model Ticket {
+  id             String       @id @default(cuid())
+  externalId     String?      @unique // Outlook message ID
+  conversationId String?      // Outlook conversation ID for threading
+  subject        String
+  body           String
+  senderEmail    String
+  senderName     String?
+  status         TicketStatus @default(OPEN)
+  priority       Priority     @default(MEDIUM)
+  category       String?      // AI-assigned category
+  language       String?      // detected language
+  aiSummary      String?      // AI-generated English summary
+  aiDraftReply        String?  // AI-drafted response in original language
+  aiDraftReplyEnglish String?  // English translation of the draft reply
+
+  assigneeId String?
+  assignee   TeamMember? @relation(fields: [assigneeId], references: [id])
+
+  enrichment Json? // Sentry, PostHog, DB data
+
+  messages Message[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([conversationId])
+  @@index([status])
+  @@index([category])
+  @@index([assigneeId])
+}
+
+model Message {
+  id         String        @id @default(cuid())
+  ticketId   String
+  ticket     Ticket        @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  externalId String?       @unique // Outlook message ID
+  direction  Direction
+  body       String
+  senderEmail String
+  senderName  String?
+  createdAt  DateTime      @default(now())
+}
+
+// Tracks the active Microsoft Graph webhook subscription so it can be renewed before expiry.
+model WebhookSubscription {
+  id        String   @id @default(cuid())
+  graphId   String   @unique // The subscription ID returned by Microsoft
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING
+  RESOLVED
+  CLOSED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum Direction {
+  INBOUND
+  OUTBOUND
+}
